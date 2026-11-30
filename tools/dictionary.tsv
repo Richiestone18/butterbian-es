@@ -78,7 +78,7 @@ quickshell-network/shell.qml	"type the network's name"	"escribe el nombre de la 
 quickshell/BarTweaks.qml	"Bar"	"Barra"	SectionLabel { text: "S" }
 quickshell/BarTweaks.qml	"Hide empty"	"Ocultar vacías"	{ icon: "S", label: "S", active: Theme.tagsHideEmpty,
 quickshell/BarTweaks.qml	"Modules"	"Módulos"	SectionLabel { text: "S" }
-quickshell/BarTweaks.qml	"Tag icons"	"Iconos de etiqueta"	{ icon: "S", label: "S", active: Theme.tagIcons,
+quickshell/BarTweaks.qml	"Tag icons"	"Iconos de etiquetas"	{ icon: "S", label: "S", active: Theme.tagIcons,
 quickshell/BarTweaks.qml	"bar height"	"alto de la barra"	label: "S"
 quickshell/BarTweaks.qml	"element scale"	"escala de elementos"	label: "S"
 quickshell/BarTweaks.qml	"nothing here"	"No hay nada aquí"	text: "S"
@@ -136,7 +136,6 @@ quickshell/Commands.qml	"Settings"	"Configuración"	{ icon: "S", label: "S",
 quickshell/Commands.qml	"Snapshots"	"Instantáneas"	root.hasTimeshift ? { icon: "S", label: "S",
 quickshell/Commands.qml	"System"	"Sistema"	SectionLabel { text: "S" }
 quickshell/Commands.qml	"Update setup"	"Actualizar butterdwm"	{ icon: "S", label: "S",
-quickshell/Commands.qml	"\"$(command -v buttertools >/dev/null && echo buttertools)\""	"\"$(command -v timeshift-launcher >/dev/null && echo timeshift)\""	"S"]
 quickshell/Commands.qml	"brightness"	"brillo"	label: "S"
 quickshell/Commands.qml	"printf '\\ndone - press enter to close '; read _"	"printf '\\nlisto - pulsa enter para cerrar '; read _"	"S",
 quickshell/DisplaysPane.qml	" · off"	" · apagada"	text: "S" + modelData.o.name + "S"
@@ -366,7 +365,6 @@ quickshell/WallpaperPane.qml	"From wallpaper"	"Desde el fondo"	model: [{ id: "S"
 quickshell/WallpaperPane.qml	"No palette from "	"Sin paleta de "	"S" + root.applyingPath.split("S").pop()
 quickshell/WallpaperPane.qml	"Open wallpaper folder"	"Abrir carpeta de fondos de pantalla"	text: "S"
 quickshell/WallpaperPane.qml	"Wallpaper theme"	"Tema del fondo"	Quickshell.execDetached(["S", "S", "S", "S", "S", "S",
-quickshell/WallpaperPane.qml	"find -H \""	"find \""	"S" + Theme.configDir + "S" +
 quickshell/WeatherData.qml	"Clear"	"Despejado"	0: "S", 1: "S", 2: "S", 3: "S",
 quickshell/WeatherData.qml	"Drizzle"	"Llovizna"	51: "S", 53: "S", 55: "S",
 quickshell/WeatherData.qml	"Fog"	"Niebla"	45: "S", 48: "S",
@@ -424,3 +422,46 @@ quickshell/Wm.qml	"monocle"	"monóculo"	{ name: "S",        glyph: "S", mfact: f
 quickshell/Wm.qml	"n-row grid"	"rejilla de n filas"	{ name: "S",     glyph: "S", mfact: false, nmaster: true  },
 quickshell/Wm.qml	"spiral"	"espiral"	{ name: "S",         glyph: "S", mfact: true,  nmaster: false },
 quickshell/Wm.qml	"tile"	"mosaico"	{ name: "S",           glyph: "S", mfact: true,  nmaster: true  },
+quickshell/AppearanceTweaks.qml	"Size"	"Tamaño"	SectionLabel { text: "S" }
+quickshell/AppearanceTweaks.qml	"text and icons grow with their size · a menu that runs off the screen wants a smaller menu size"	"el texto y los iconos crecen con su tamaño · un menú que se sale de la pantalla pide un tamaño menor"	text: "S"
+quickshell/AppearanceTweaks.qml	"menus and popups"	"menús y ventanas emergentes"	label: "S"
+quickshell/AppearanceTweaks.qml	"bar size"	"tamaño de la barra"	label: "S"
+quickshell/Batteries.qml	"Battery"	"Batería"	name: laptop ? "S" : (f.model || kind.replace(/-/g, "S")),
+quickshell/KeybindsPane.qml	"New bind in "	"Nuevo atajo en "	: root.editing.isNew ? "S" + root.editing.section
+quickshell/LauncherPopup.qml	"Appearance & size"	"Apariencia y tamaño"	action("S", "S", "S", "S",
+quickshell/LauncherPopup.qml	"size font text bigger smaller larger zoom scale too small too big bar height popup menu"	"tamaño fuente texto más grande más pequeño zoom escala barra alto menú"	action("S", "S", "S", "S",
+quickshell/LauncherPopup.qml	"configure rules floating scratchpad tweaks preferences"	"configurar reglas flotantes scratchpad ajustes preferencias"	action("S", "S", "S", "S",
+quickshell/LauncherPopup.qml	"tiling gaps borders blur shadows animations opacity effects"	"mosaico huecos bordes desenfoque sombras animaciones opacidad efectos"	action("S", "S", "S", "S",
+quickshell/PowerPopup.qml	"Screen off"	"Apagar pantalla"	{ key: "S", icon: "S", label: "S",
+quickshell/PowerPopup.qml	"Log out"	"Cerrar sesión"	{ key: "S", icon: "S", label: "S", confirm: "S",
+quickshell/PowerPopup.qml	"Log out?"	"¿Cerrar sesión?"	{ key: "S", icon: "S", label: "S", confirm: "S",
+quickshell/PowerPopup.qml	"Shut down"	"Apagar equipo"	{ key: "S", icon: "S", label: "S", confirm: "S",
+quickshell/PowerPopup.qml	"Shut down?"	"¿Apagar equipo?"	{ key: "S", icon: "S", label: "S", confirm: "S",
+quickshell/SettingsPopup.qml	"butterdwm settings"	"ajustes de butterdwm"	title: "S"
+quickshell/SettingsPopup.qml	"Appearance"	"Apariencia"	{ key: "S", label: "S", icon: "S" },
+quickshell-network/shell.qml	"Network"	"Red"	title: "S"
+quickshell-network/shell.qml	"paired "	"emparejado "	win.status = code === 0 ? "S" + win._btPairName
+quickshell-network/shell.qml	"type "	"escribe "	win.status = "S" + key[1] + "S" + win._btPairName
+quickshell-network/shell.qml	" on "	" en "	win.status = "S" + key[1] + "S" + win._btPairName
+quickshell-network/shell.qml	", then Enter"	", luego Intro"	+ "S"
+quickshell-network/shell.qml	" failed"	" falló"	: (win._btPairErr || "S" + win._btPairName + "S")
+quickshell-network/shell.qml	"connected"	"conectado"	note: active ? "S" + (battery >= 0 ? "S" + battery + "S" : "S") : "S"
+quickshell-network/shell.qml	"none"	"ninguno"	label: modelData.name === "S" ? "S" : modelData.name
+quickshell-network/shell.qml	"pairing "	"emparejando "	: (win._btPairErr || "S" + win._btPairName + "S")
+quickshell-network/shell.qml	"pairing "	"emparejando "	status = "S" + d.name + "S"
+quickshell/VolumePopup.qml	"muted"	"silenciado"	text: active ? "S" : "S"
+rofi/config.rasi	"Launch:"	"Lanzar:"	display-drun: "S";
+rofi/keybinds.rasi	"Launch:"	"Lanzar:"	display-drun: "S";
+rofi/power.rasi	"Launch:"	"Lanzar:"	display-drun: "S";
+scripts/power	"[Cancel]"	"[Cancelar]"	chosen=$(printf '%s\n' "S" "S" "S" "S" | \
+scripts/power	"Logout"	"Cerrar sesión"	chosen=$(printf '%s\n' "S" "S" "S" "S" | \
+scripts/power	"Logout"	"Cerrar sesión"	"S") pkill -x dwm ;;
+scripts/power	"Shutdown"	"Apagar"	chosen=$(printf '%s\n' "S" "S" "S" "S" | \
+scripts/power	"Shutdown"	"Apagar"	"S") systemctl poweroff ;;
+scripts/power	"Reboot"	"Reiniciar"	chosen=$(printf '%s\n' "S" "S" "S" "S" | \
+scripts/power	"Reboot"	"Reiniciar"	"S") systemctl reboot ;;
+scripts/power	"Power Menu"	"Menú de energía"	rofi -dmenu -i -p "S" -line-padding 4 -hide-scrollbar -theme "S")
+scripts/help	"Keybindings"	"Atajos de teclado"	| rofi -dmenu -markup-rows -i -p "S" -line-padding 4 -hide-scrollbar \
+quickshell-network/shell.qml	"paired"	"emparejado"	note: active ? "S" + (battery >= 0 ? "S" + battery + "S" : "S") : "S"
+quickshell/VolumePopup.qml	"mute"	"silenciar"	text: active ? "S" : "S"
+quickshell/WeatherData.qml	"now"	"ahora"	label: i === i0 ? "S"

@@ -1,30 +1,47 @@
-# Textos que NO se traducen a proposito (datos, estados de servicios, teclas).
-# Uno por linea; se comparan literales, ignorando las comillas.
+# Textos que NO se traducen a proposito (datos, estados, teclas, nombres).
+# Uno por linea; se comparan literales, sin las comillas.
+# Ojo: no poner aqui texto de interfaz. Las comparaciones (=== "Running")
+# ya quedan protegidas por el motor; esta lista es para lo que nunca es UI.
 Running
-Network
-butterdwm settings
-Settings
-CRITICAL
-LOW
-NORMAL
+NeedsLogin
 IN-USE,SIGNAL
 KILL
 Package id 0
 Composite
 Unknown
-Charging
-Full
+DisplayDevice
+Access denied
+fail
+Error
 Return
+KP_Enter
 Left
 Right
+Up
+Down
 Prior
 Next
 Space
 Escape
 Tab
 BackSpace
-fail
-Error
+Super
+Wi-Fi
+VPN
+IP
+Ping
 Bluetooth
-NeedsLogin
-Access denied
+Tailscale
+NVMe
+CPU
+GPU
+RAM
+MEM
+Tctl
+Tdie
+Esri
+RainViewer
+RobotoMono Nerd Font
+Pomodoro
+Buttertools
+butterpal
