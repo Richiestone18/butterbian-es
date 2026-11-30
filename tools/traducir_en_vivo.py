@@ -67,7 +67,8 @@ def parece_comando(texto: str) -> bool:
     return bool(resto and re.match(r"(?:-{1,2}\S|[\"'])", resto))
 UNIDAD = re.compile(r"^\s*\d+(?:[.,]\d+)?\s*(?:px|ms|s|min|h|Hz|W|V|A|KB|MB|GB|TB|%|°)\s*$")
 COMANDOS = {
-    "apt", "bash", "bluetoothctl", "brightnessctl", "btop", "busctl",
+    "apt", "bash", "basename", "bluetoothctl", "brightnessctl", "btop",
+    "busctl",
     "butterpal", "buttertools", "command", "curl", "dunstify", "echo",
     "exec", "fastfetch", "find", "flameshot", "git", "gsettings", "grim",
     "install", "kitty", "nmcli", "notify-send", "pactl", "pamixer",
@@ -87,10 +88,17 @@ EXTRA_TXT = (
     "rofi/power.rasi",
     "scripts/power",
     "scripts/help",
+    "scripts/keybinds-apply",
+    "scripts/changevolume",
+    "scripts/gtk-theme",
 )
 # En estos archivos el diccionario es curado y cubre todas las apariciones,
 # incluso las que parecen datos (`case "Logout")`).
 PERMITIR_DATOS = {"scripts/power", "scripts/help"}
+
+# Archivos que sólo reciben fixes de línea completa (tienen comillas anidadas
+# de bash que el lector de cadenas no puede separar con seguridad).
+FIX_ONLY = ("scripts/wallpaper-theme",)
 
 
 def norm(line: str) -> str:
@@ -127,6 +135,12 @@ def tokens_tecnicos(texto: str) -> collections.Counter:
         for m in re.finditer(r"(?:[;|&(]\s*|\bsudo\s+)([A-Za-z_][\w-]*)", texto):
             if m.group(1) in COMANDOS:
                 toks[m.group(1)] += 1
+    # El binario al que apunta `command -v`, `which`, `sudo` o `exec` es parte
+    # del código aunque no sea la primera palabra: buttertools != timeshift.
+    for m in re.finditer(
+            r"\b(?:command\s+-v|which|sudo|exec)\s+[\"']?([A-Za-z_][\w.-]*)",
+            texto):
+        toks["CMD:" + m.group(1)] += 1
     return toks
 
 
@@ -141,8 +155,9 @@ def motivo_dato(lit: str, trad: str, linea: str, inicio: int):
     t, e = lit[1:-1], trad[1:-1]
     if not e.strip():
         return "traducción vacía"
-    if re.search(r"\$\(|\$\{|`", t):
-        return "contiene código de shell"
+    for marca in ("$(", "${", "`"):
+        if t.count(marca) != e.count(marca):
+            return "cambiaría código de shell"
     if cambia_codigo(t, e):
         return "cambiaría un comando, ruta, flag o variable"
     if ESC.findall(t) != ESC.findall(e):
@@ -538,6 +553,16 @@ def main():
             if n:
                 stats["qml"] += n
                 stats["files"] += 1
+        new = tr.aplicar_fixes(new, rel)
+        if new != text:
+            changes[rel] = new
+
+    for rel in FIX_ONLY:
+        path = os.path.join(dest, rel)
+        if not os.path.exists(path):
+            continue
+        text = open(path, encoding="utf-8").read()
+        new = tr.aplicar_fixes(text, rel)
         if new != text:
             changes[rel] = new
 

@@ -54,6 +54,9 @@ curl -fsSL https://raw.githubusercontent.com/Richiestone18/butterbian-es/main/in
 - `dwm/keybinds.conf` (las descripciones de los atajos).
 - `rofi/*.rasi` (el texto «Launch:» de los menús).
 - `scripts/power` y `scripts/help` (los menús rofi de respaldo).
+- Las notificaciones de `scripts/keybinds-apply`, `scripts/changevolume`,
+  `scripts/gtk-theme` y `scripts/wallpaper-theme` (incluida la del volumen,
+  que conserva la variable `${volume}`).
 - La fecha y la hora: usa `Qt.locale()` para que salgan «lun nov 30» y
   «11:05 A.M.» en vez de «Mon Nov 30» y «11:05 AM».
 

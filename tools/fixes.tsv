@@ -8,3 +8,6 @@ quickshell/Clock.qml	Qt.formatDateTime(clock.date, "ddd MMM d")	Qt.locale().toSt
 quickshell/Clock.qml	Qt.formatDateTime(clock.date, "h:mm AP")	Qt.locale().toString(clock.date, "h:mm AP")
 quickshell/RadarView.qml	Qt.formatTime(new Date(view.frames[view.frame].t * 1000), "h:mm AP")	Qt.locale().toString(new Date(view.frames[view.frame].t * 1000), "h:mm AP")
 quickshell/CalendarPopup.qml	Qt.formatDate(root.shown, "MMMM yyyy")	Qt.locale().toString(root.shown, "MMMM yyyy")
+# La notificacion del fondo lleva comillas anidadas de bash; se cambia la linea
+# completa para no partir la cadena.
+scripts/wallpaper-theme	notify-send -a "Wallpaper" -t 2500 "Wallpaper theme" "Palette from $(basename "$IMG")"	notify-send -a "Wallpaper" -t 2500 "Tema del fondo" "Paleta de $(basename "$IMG")"

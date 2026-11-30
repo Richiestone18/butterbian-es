@@ -465,3 +465,12 @@ scripts/help	"Keybindings"	"Atajos de teclado"	| rofi -dmenu -markup-rows -i -p 
 quickshell-network/shell.qml	"paired"	"emparejado"	note: active ? "S" + (battery >= 0 ? "S" + battery + "S" : "S") : "S"
 quickshell/VolumePopup.qml	"mute"	"silenciar"	text: active ? "S" : "S"
 quickshell/WeatherData.qml	"now"	"ahora"	label: i === i0 ? "S"
+scripts/keybinds-apply	"dwm build failed"	"falló la compilación de dwm"	notify-send -a dwm -u critical "S" "S"
+scripts/keybinds-apply	"Keybinds applied"	"Atajos aplicados"	notify-send -a dwm "S" "S"
+scripts/keybinds-apply	"dwm rebuilt and restarted"	"dwm recompilado y reiniciado"	notify-send -a dwm "S" "S"
+scripts/changevolume	"Volume ${volume}%"	"Volumen ${volume}%"	"S"
+scripts/changevolume	"Volume Muted"	"Volumen silenciado"	"S"
+scripts/gtk-theme	"GTK not themed"	"GTK sin tema"	$LIVE && notify-send -a "S" -u critical "S" \
+scripts/gtk-theme	"Orchis-Nord-Template is missing."	"Falta Orchis-Nord-Template."	[ -d "S" ] || problem "S"
+scripts/gtk-theme	"Orchis-Nord-Template is not the plain-Nord build."	"Orchis-Nord-Template no es la compilación plain-Nord."	|| problem "S"
+scripts/gtk-theme	"$1 Rerun the theme installer:\ntheming/install_wallpaper_theme.sh"	"$1 Vuelve a ejecutar el instalador del tema:\ntheming/install_wallpaper_theme.sh"	"S"

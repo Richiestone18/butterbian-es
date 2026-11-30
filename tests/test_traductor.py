@@ -183,6 +183,22 @@ class PruebasFixes(Base):
         self.assertEqual(r.returncode, 0)
         self.assertEqual(self.leer_dest("quickshell/Prueba.qml"), original)
 
+    def test_notificacion_del_fondo_con_comillas_anidadas(self):
+        linea = ('notify-send -a "Wallpaper" -t 2500 "Wallpaper theme" '
+                 '"Palette from $(basename "$IMG")"\n')
+        self.escribir(
+            "tools/fixes.tsv",
+            'scripts/wallpaper-theme\t'
+            + linea.rstrip("\n")
+            + '\tnotify-send -a "Wallpaper" -t 2500 "Tema del fondo" '
+              '"Paleta de $(basename "$IMG")"\n')
+        self.escribir_dest("scripts/wallpaper-theme", linea)
+        r = self.correr()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        out = self.leer_dest("scripts/wallpaper-theme")
+        self.assertIn('"Tema del fondo" "Paleta de $(basename "$IMG")"', out)
+        self.assertNotIn('"Wallpaper theme"', out)
+
 
 class PruebasScripts(Base):
     def test_power_traduce_etiquetas_y_case(self):
@@ -210,6 +226,49 @@ class PruebasScripts(Base):
         self.assertIn('"Cerrar sesión") pkill', out)
         self.assertIn('"Apagar") systemctl', out)
         self.assertIn('-p "Menú de energía"', out)
+
+
+class PruebasNotificaciones(Base):
+    def test_notificaciones_de_scripts(self):
+        self.escribir_dest(
+            "scripts/keybinds-apply",
+            'if ! make >/dev/null 2>make.err; then\n'
+            '    notify-send -a dwm -u critical "dwm build failed" "$(tail -c 400 make.err)"\n'
+            'fi\n'
+            'notify-send -a dwm "Keybinds applied" "dwm rebuilt and restarted"\n')
+        self.escribir_dest(
+            "scripts/changevolume",
+            'notify-send -a changevolume -u low -t 2000 "Volume ${volume}%"\n'
+            'notify-send -a changevolume -u low -t 2000 "Volume Muted"\n')
+        self.dic_add("scripts/keybinds-apply", "dwm build failed",
+                     "falló la compilación de dwm",
+                     'notify-send -a dwm -u critical "S" "S"')
+        self.dic_add("scripts/keybinds-apply", "Keybinds applied",
+                     "Atajos aplicados", 'notify-send -a dwm "S" "S"')
+        self.dic_add("scripts/changevolume", "Volume ${volume}%",
+                     "Volumen ${volume}%", '"S"')
+        self.dic_add("scripts/changevolume", "Volume Muted",
+                     "Volumen silenciado", '"S"')
+        r = self.correr()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        kb = self.leer_dest("scripts/keybinds-apply")
+        vol = self.leer_dest("scripts/changevolume")
+        self.assertIn('"falló la compilación de dwm"', kb)
+        self.assertIn('"Atajos aplicados"', kb)
+        self.assertIn('"Volumen ${volume}%"', vol)
+        self.assertIn('"Volumen silenciado"', vol)
+
+    def test_no_cambia_una_variable_de_shell(self):
+        self.escribir_dest(
+            "scripts/changevolume",
+            'notify-send "Volume ${volume}%"\n')
+        # traducción que perdería la variable: debe rechazarse
+        self.dic_add("scripts/changevolume", "Volume ${volume}%",
+                     "Volumen", '"S"')
+        r = self.correr()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn('"Volume ${volume}%"',
+                      self.leer_dest("scripts/changevolume"))
 
 
 class PruebasAdd(Base):

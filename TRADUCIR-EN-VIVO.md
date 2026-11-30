@@ -46,8 +46,10 @@ ruta o un flag, se niega a agregarlo.
 - `tools/fixes.tsv` aplica los ajustes imprescindibles que no son texto: la
   fecha y la hora usan `Qt.locale().toString()` en vez de
   `Qt.formatDateTime()`, porque este último devuelve los nombres en inglés
-  aunque el locale sea `es_MX`. Si una versión nueva cambia esa línea, el
-  ajuste no se aplica y se avisa; nunca se reemplaza el archivo.
+  aunque el locale sea `es_MX`. También cambia la línea completa de la
+  notificación del fondo, que lleva comillas anidadas de bash. Si una versión
+  nueva cambia esa línea, el ajuste no se aplica y se avisa; nunca se
+  reemplaza el archivo.
 
 No se traducen los nombres propios ni los términos técnicos: `Wi-Fi`,
 `Bluetooth`, `Tailscale`, `Pomodoro`, `Scratchpad`, `Buttertools`, `NVMe`,
