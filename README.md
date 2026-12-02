@@ -56,6 +56,9 @@ un archivo, porque se reescribe a sí mismo.
 - Las notificaciones de `scripts/keybinds-apply`, `scripts/changevolume`,
   `scripts/gtk-theme` y `scripts/wallpaper-theme` (incluida la del volumen,
   que conserva la variable `${volume}`).
+- Las notificaciones de **flameshot**: las cadenas que el programa lleva dentro
+  del binario, que ningún archivo de traducción puede tocar (ver
+  `binarios.tsv` más abajo).
 - La fecha y la hora: usa `Qt.locale()` para que salgan «lun nov 30» y
   «11:05 A.M.» en vez de «Mon Nov 30» y «11:05 AM».
 
@@ -79,12 +82,20 @@ que antes, ahora embebidas):
   las ventanas de Quickshell no traen `WM_CLASS`, así que dwm las reconoce por
   título (`title=Red`, `title="ajustes de butterdwm"`); si la traducción cambiara
   un solo lado, la ventana dejaría de ser un popup centrado y caería en mosaico.
+- La tabla `binarios.tsv` cambia cadenas que están **dentro de un binario
+  instalado** (por ejemplo las notificaciones de flameshot): busca el inglés
+  terminado y solo (un NUL antes y otro después), escribe el español en el mismo
+  hueco rellenando con NUL —el archivo nunca cambia de tamaño— y si el español no
+  entra o el original ya no está, no toca nada y avisa. El original queda en el
+  backup, así que `--restore` lo devuelve.
 - No se traducen nombres propios ni términos técnicos: `Wi-Fi`, `Bluetooth`,
   `Tailscale`, `Pomodoro`, `Scratchpad`, `Buttertools`, `NVMe`, `CPU`, `RAM`.
 
 ## Notas
 
-- No necesita `sudo`: todo queda en `~/.config/suckless`.
+- Para el escritorio no necesita `sudo`: todo queda en `~/.config/suckless`. Para
+  las cadenas dentro de binarios usa `sudo -n` si hay que escribir fuera de tu
+  carpeta; si no puede, avisa y sigue con el resto.
 - Necesita `python3` (viene en Debian); el motor va embebido en el script.
 - Backup: `~/butterbian-es-vivo-backup-FECHA.tar.gz`; la ruta se anota en
   `~/.local/state/traducir-en-vivo.last` y cada corrida se registra en
@@ -99,7 +110,9 @@ que antes, ahora embebidas):
 python3 -m unittest discover -s tests -v
 ```
 
-Las pruebas arman su propio árbol temporal: no tocan `~/.config/suckless`.
+Las pruebas arman su propio árbol temporal: no tocan `~/.config/suckless` ni
+`/usr` (con `BUTTERBIAN_ES_RAIZ` apuntan la tabla de binarios a su temporal).
 Cubren la traducción, la protección de código, la idempotencia, el backup,
-`--add` reescribiendo el script y que los títulos de ventana queden iguales a
-las reglas de dwm.
+`--add` reescribiendo el script, que los títulos de ventana queden iguales a
+las reglas de dwm y las cadenas dentro de binarios (mismo hueco, idempotencia,
+lo que no cabe, lo que ya no está, prefijos compartidos y `--restore`).

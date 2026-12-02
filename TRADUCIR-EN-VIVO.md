@@ -38,7 +38,8 @@ directorio en lugar de las embebidas (lo usan las pruebas).
 - El bloque `# --- el motor, embebido ---` tiene el motor en Python; se extrae a
   un directorio temporal y se ejecuta con el `python3` del sistema.
 - Debajo, los heredocs `__BUTTERBIAN_*__` son las tablas: diccionario, reglas
-  extra, revertir, ignorar, ajustes de línea y el diccionario de atajos.
+  extra, revertir, ignorar, ajustes de línea, cadenas dentro de binarios
+  (`binarios.tsv`) y el diccionario de atajos.
 - El script se limpia solo: el temporal se borra al salir (`trap`).
 - Para cambiar una tabla a mano se edita el script; `--add` lo hace por vos
   insertando la fila al final del diccionario.
@@ -83,6 +84,35 @@ No se traducen los nombres propios ni los términos técnicos: `Wi-Fi`,
 `Bluetooth`, `Tailscale`, `Pomodoro`, `Scratchpad`, `Buttertools`, `NVMe`,
 `CPU`, `RAM`. Tampoco se traduce lo que el programa usa como dato.
 
+## Cadenas dentro de binarios (tabla `binarios.tsv`)
+
+Algunos textos no están en ningún archivo de texto: viven dentro de un binario
+ya compilado (las notificaciones de flameshot son el caso que lo motivó). El
+`.qm` en español de flameshot traduce la mayor parte, pero el título de la
+notificación se arma en el código (`"Flameshot " + info/warning/error`) y varios
+mensajes van como literal sin traducir. La tabla los cambia así:
+
+- Formato: `ruta<TAB>texto en inglés<TAB>texto en español`. La ruta puede ser
+  absoluta o relativa a la raíz (`BUTTERBIAN_ES_RAIZ`, por defecto `/`).
+- Sólo se reemplaza la cadena que está **terminada y sola** (un NUL antes y otro
+  después). Eso deja afuera a un literal que sea prefijo o parte de otro más
+  largo: por ejemplo `Unable to get current screen` comparte bytes con un mensaje
+  más largo de Qt y no se toca.
+- El español se escribe en el mismo hueco y se rellena con NUL: **el archivo
+  nunca cambia de tamaño** y nada se mueve. Si el español no entra en ese
+  espacio, no se aplica y se avisa (acortá el texto).
+- Si la versión nueva ya no trae esa cadena, no se toca nada y se avisa.
+- Dos cambios en el mismo binario van juntos: se arma un solo plan por archivo.
+- Si hay que escribir fuera de tu carpeta, usa `sudo -n`; si no puede, avisa y
+  sigue con el resto.
+- El original entra al backup con el prefijo `fuera-de-arbol/`, así que
+  `--restore` lo deja como estaba (se puede comprobar con `dpkg -V`).
+
+En flameshot, el título queda como `Flameshot Info` / `Flameshot Aviso` /
+`Flameshot Error`: el prefijo es el nombre del programa y «Info» y «Error» se
+usan así en español (la palabra `warning` sí se traduce a `aviso`, que es la que
+arma ese rótulo).
+
 ## Si actualizás butterdwm
 
 1. Corré `--check`.
@@ -100,8 +130,10 @@ reporta, para que no se rompa nada.
 ## Respaldos
 
 Antes de escribir guarda `~/butterbian-es-vivo-backup-FECHA.tar.gz` y anota la
-ruta en `~/.local/state/traducir-en-vivo.last`. `--restore` usa ese backup.
-Cada corrida queda registrada en `~/.local/state/traducir-en-vivo.log`.
+ruta en `~/.local/state/traducir-en-vivo.last`. `--restore` usa ese backup: los
+archivos del escritorio vuelven a su lugar y los binarios originales (que viajan
+adentro con el prefijo `fuera-de-arbol/`) se escriben de vuelta en su ruta
+absoluta. Cada corrida queda registrada en `~/.local/state/traducir-en-vivo.log`.
 
 Después de aplicar, presioná **Super+Ctrl+R** para recargar la barra (el script
 no la reinicia solo cuando corre desde SSH, para no romper los diálogos de
@@ -115,5 +147,7 @@ Cubren: traducción de textos, protección de código, comparaciones y argumento
 idempotencia, `--check` sin escritura, backup/restore, atajos con edición
 propia, `--add` con contexto, `--add` reescribiendo el propio script, el modo
 autocontenido (sin `--pkg`), que los títulos de ventana queden iguales a las
-reglas de dwm y el ajuste de fecha. No tocan la instalación real: usan un árbol
-temporal.
+reglas de dwm, el ajuste de fecha y las cadenas dentro de binarios (mismo hueco,
+idempotencia, lo que no cabe, lo que ya no está, prefijos compartidos y el
+`--restore` del binario). No tocan la instalación real: usan un árbol temporal y
+apuntan la tabla de binarios a su temporal con `BUTTERBIAN_ES_RAIZ`.

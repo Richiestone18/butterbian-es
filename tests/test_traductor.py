@@ -64,11 +64,13 @@ class Base(unittest.TestCase):
             ["sh", SCRIPT, "--dest", self.dest, "--pkg", self.pkg, *args],
             capture_output=True, text=True,
             env={**os.environ, "HOME": self.tmp,
+                 "BUTTERBIAN_ES_RAIZ": self.tmp,
                  "XDG_STATE_HOME": os.path.join(self.tmp, "state")})
 
     def correr_solo(self, *args, script=None):
         """Corre el script tal como se entrega: sin --pkg, con lo de adentro."""
         env = {**os.environ, "HOME": self.tmp,
+               "BUTTERBIAN_ES_RAIZ": self.tmp,
                "XDG_STATE_HOME": os.path.join(self.tmp, "state")}
         return subprocess.run(
             ["sh", script or SCRIPT, "--dest", self.dest, *args],
@@ -380,6 +382,134 @@ class PruebasUnSoloArchivo(Base):
             despues = f.read()
         self.assertEqual(dentro.count("Brand new label"),
                          despues.count("Brand new label"))
+
+
+class PruebasBinarios(Base):
+    """Cadenas dentro de binarios instalados (tabla binarios.tsv).
+
+    Se prueba con un archivo falso que imita un binario: la cadena inglesa
+    entre dos NUL. Nada de esto toca /usr/bin de verdad.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.bin = os.path.join(self.tmp, "falso-bin")
+        self.datos_originales = b"\x00Screenshot aborted.\x00otra cadena\x00"
+        with open(self.bin, "wb") as f:
+            f.write(self.datos_originales)
+        self.regla(self.bin, "Screenshot aborted.", "Captura cancelada.")
+
+    def regla(self, ruta, en, es):
+        self.escribir("tools/binarios.tsv",
+                      "# prueba\n%s\t%s\t%s\n" % (ruta, en, es))
+
+    def leer_bin(self):
+        with open(self.bin, "rb") as f:
+            return f.read()
+
+    def test_check_no_escribe(self):
+        r = self.correr("--check")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn("no se escribió nada", r.stdout)
+        self.assertIn("Binarios fuera del árbol: 1 cadena", r.stdout)
+        self.assertEqual(self.leer_bin(), self.datos_originales)
+
+    def test_diff_muestra_el_cambio_sin_escribir(self):
+        r = self.correr("--diff")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn('- "Screenshot aborted."', r.stdout)
+        self.assertIn('+ "Captura cancelada."', r.stdout)
+        self.assertEqual(self.leer_bin(), self.datos_originales)
+
+    def test_aplica_en_el_mismo_hueco(self):
+        r = self.correr()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn("Binario en español: " + self.bin, r.stdout)
+        nuevo = self.leer_bin()
+        # mismo tamaño, mismo resto del archivo, español rellenado con NUL
+        self.assertEqual(len(nuevo), len(self.datos_originales))
+        self.assertEqual(nuevo, b"\x00Captura cancelada.\x00\x00otra cadena\x00")
+
+    def test_idempotente(self):
+        self.correr()
+        copia = self.leer_bin()
+        r = self.correr()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn("Nada que traducir", r.stdout)
+        self.assertIn("Binarios ya en español: 1 cadena", r.stdout)
+        self.assertEqual(self.leer_bin(), copia)
+
+    def test_no_cabe_no_se_aplica(self):
+        self.regla(self.bin, "Screenshot aborted.",
+                   "Captura cancelada, se descartó la imagen entera.")
+        r = self.correr()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn("no cabe", r.stderr)
+        self.assertEqual(self.leer_bin(), self.datos_originales)
+
+    def test_cadena_que_ya_no_esta_no_se_toca(self):
+        self.regla(self.bin, "Unable to capture screen", "No se pudo capturar")
+        r = self.correr()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn("ya no contiene", r.stderr)
+        self.assertEqual(self.leer_bin(), self.datos_originales)
+
+    def test_no_toca_una_cadena_compartida_con_otra_mas_larga(self):
+        # Como pasa en flameshot: la cadena corta es el principio de una larga.
+        largo = b"\x00Unable to capture screen, starting elsewhere\x00"
+        with open(self.bin, "wb") as f:
+            f.write(largo)
+        self.regla(self.bin, "Unable to capture screen", "No se pudo capturar")
+        r = self.correr()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn("ya no contiene", r.stderr)
+        self.assertEqual(self.leer_bin(), largo)
+
+    def test_restore_devuelve_el_binario(self):
+        self.escribir_dest("quickshell/Prueba.qml",
+                           'Item { label: "Appearance" }\n')
+        self.dic_add("quickshell/Prueba.qml", "Appearance", "Apariencia", "")
+        r = self.correr()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertNotEqual(self.leer_bin(), self.datos_originales)
+        r = self.correr("--restore")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn("Binario restaurado: " + self.bin, r.stdout)
+        self.assertEqual(self.leer_bin(), self.datos_originales)
+        # y los textos del árbol también vuelven
+        self.assertIn('label: "Appearance"', self.leer_dest("quickshell/Prueba.qml"))
+
+    def test_sin_tabla_no_dice_nada(self):
+        os.unlink(os.path.join(self.pkg, "tools/binarios.tsv"))
+        r = self.correr("--check")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertNotIn("Binarios", r.stdout)
+
+    def test_dos_cadenas_en_el_mismo_archivo(self):
+        # las dos tienen que quedar: un plan por archivo, no uno por cadena
+        self.escribir("tools/binarios.tsv",
+                      "# prueba\n%s\tScreenshot aborted.\tCaptura cancelada.\n"
+                      "%s\totra cadena\totro texto\n" % (self.bin, self.bin))
+        r = self.correr()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn("2 cadena(s)", r.stdout)
+        self.assertEqual(self.leer_bin(),
+                         b"\x00Captura cancelada.\x00\x00otro texto\x00\x00")
+        # y al volver a correrlo ya no queda nada pendiente
+        r = self.correr()
+        self.assertIn("Nada que traducir", r.stdout)
+
+    def test_ruta_relativa_se_resuelve_con_la_raiz(self):
+        os.makedirs(os.path.join(self.tmp, "usr/bin"), exist_ok=True)
+        ruta = os.path.join(self.tmp, "usr/bin/falso")
+        with open(ruta, "wb") as f:
+            f.write(self.datos_originales)
+        self.regla("usr/bin/falso", "Screenshot aborted.", "Captura cancelada.")
+        r = self.correr()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        with open(ruta, "rb") as f:
+            self.assertEqual(f.read(),
+                             b"\x00Captura cancelada.\x00\x00otra cadena\x00")
 
 
 if __name__ == "__main__":

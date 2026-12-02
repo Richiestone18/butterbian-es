@@ -2,9 +2,12 @@
 # traducir-en-vivo.sh — traductor de butterdwm, en un solo archivo.
 #
 # Traduce los textos de la instalacion que ya esta en ~/.config/suckless sin
-# copiar archivos de otra version: sustituye solo cadenas conocidas. El motor y
-# las tablas van embebidos aca adentro, asi que no baja nada, no necesita ningun
-# archivo al lado, y correrlo dos veces no cambia nada la segunda.
+# copiar archivos de otra version: sustituye solo cadenas conocidas. Tambien
+# cambia cadenas conocidas dentro de binarios instalados (tabla binarios.tsv:
+# mismo hueco de bytes, relleno con NUL, el archivo nunca cambia de tamano).
+# El motor y las tablas van embebidos aca adentro, asi que no baja nada, no
+# necesita ningun archivo al lado, y correrlo dos veces no cambia nada la
+# segunda.
 #
 #   ./traducir-en-vivo.sh --check        # ver que cambiaria, sin escribir nada
 #   ./traducir-en-vivo.sh --diff         # ver el diff exacto, sin escribir
@@ -34,6 +37,12 @@ Uso: traducir-en-vivo.sh [opciones]
   --dest DIR       instalacion a traducir (por defecto ~/.config/suckless)
   --pkg DIR        usar las tablas de DIR en vez de las embebidas (pruebas)
   -h, --help       esta ayuda
+
+Ademas de los textos del escritorio, cambia las cadenas conocidas dentro de
+binarios instalados (tabla binarios.tsv): escribe el espanol en el mismo hueco
+de bytes, sin cambiar el tamano del archivo. Si hay que escribir fuera de tu
+carpeta de usuario lo hace con sudo -n (sin preguntar) y deja el original
+dentro del backup, asi que --restore tambien lo devuelve.
 __AYUDA__
 )
 case "${1:-}" in
@@ -78,12 +87,14 @@ from __future__ import annotations
 import argparse
 import collections
 import difflib
+import io
 import os
 import re
 import stat
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 
 STR = re.compile(r'"(?:[^"\\]|\\.)*"')
@@ -162,6 +173,10 @@ PERMITIR_DATOS = {"scripts/power", "scripts/help"}
 # de bash que el lector de cadenas no puede separar con seguridad, o llevan
 # reglas que dwm usa como clave y no deben recibir traducción libre).
 FIX_ONLY = ("scripts/wallpaper-theme", "scripts/rules-gen", "dwm/rules.conf")
+
+# Los binarios instalados viven fuera de --dest: el original viaja dentro del
+# backup con este prefijo para que --restore pueda devolverlo.
+BIN_PREFIX = "fuera-de-arbol/"
 
 
 def norm(line: str) -> str:
@@ -297,6 +312,114 @@ def load_rules(pkg: str):
     for arch, buscar, reemplazar in read_tsv(os.path.join(pkg, "tools/fixes.tsv"), 3):
         fixes[arch].append((buscar, reemplazar))
     return dic, extra, revert, short, ignore, known_es, fixes
+
+
+def escribir_binario(ruta: str, datos: bytes):
+    """Reescribe un archivo instalado que está fuera del árbol.
+
+    Intenta escribirlo como usuario; si no puede, lo hace con `sudo -n`
+    (sin pedir contraseña). Si tampoco, avisa en vez de romper la corrida.
+    """
+    try:
+        modo = stat.S_IMODE(os.stat(ruta).st_mode)
+    except OSError:
+        modo = 0o755
+    carpeta = os.path.dirname(ruta) or "."
+    if os.access(carpeta, os.W_OK) and os.access(ruta, os.W_OK):
+        tmp = ruta + ".vivo-tmp"
+        with open(tmp, "wb") as f:
+            f.write(datos)
+        os.chmod(tmp, modo)
+        os.replace(tmp, ruta)
+        return True, ""
+    tmp = tempfile.NamedTemporaryFile(prefix="butterbian-es-", suffix=".bin",
+                                      delete=False).name
+    try:
+        with open(tmp, "wb") as f:
+            f.write(datos)
+        os.chmod(tmp, 0o600)
+        p = subprocess.run(
+            ["sudo", "-n", "install", "-m", "%o" % modo, tmp, ruta],
+            capture_output=True, text=True)
+        if p.returncode == 0:
+            return True, ""
+        motivo = (p.stderr.strip().splitlines() or [""])[-1]
+        return False, motivo or "sudo -n no pudo escribir"
+    except OSError as e:
+        return False, str(e)
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+
+
+class Binarios:
+    """Cambia cadenas dentro de un binario instalado (tabla binarios.tsv).
+
+    Escribe el español en el mismo hueco de bytes que ocupaba el inglés
+    (rellena con NUL): el archivo nunca cambia de tamaño y nada se mueve.
+    Cada cadena se busca terminada y sola (un NUL antes y otro después), por
+    eso no toca un literal que sea prefijo, sufijo o parte de otro más largo.
+    Si el original ya no está, no se toca nada y se informa. Si el español no
+    entra en el mismo espacio, tampoco se aplica.
+    """
+
+    def __init__(self, filas, raiz="/"):
+        # la ruta puede venir absoluta o relativa a la raíz (se puede cambiar
+        # la raíz por entorno: lo usan las pruebas para no tocar /usr)
+        self.filas = [(p if os.path.isabs(p) else os.path.join(raiz, p), en, cs)
+                      for p, en, cs in filas]
+        self.ya = []          # (ruta, en)  ya está en español
+        self.no_esta = []     # (ruta, en, motivo)
+        self.no_cabe = []     # (ruta, en, es, bytes_en, bytes_es)
+        self.planes = []      # (ruta, datos, nuevo, n, [(en, es)])
+
+    @staticmethod
+    def _huecos(datos: bytes, aguja: bytes):
+        """Posiciones donde `aguja` aparece sola, terminada por NUL."""
+        if not aguja:
+            return []
+        return [m.start() for m in re.finditer(re.escape(aguja), datos)
+                if datos[m.start() - 1:m.start()] == b"\x00"
+                and datos[m.start() + len(aguja):m.start() + len(aguja) + 1]
+                == b"\x00"]
+
+    def revisar(self):
+        # Un solo plan por archivo: las cadenas se aplican sobre el mismo
+        # buffer, así dos cambios en el mismo binario no se pisan al escribir.
+        pendientes = {}       # ruta -> [original, buffer, n, [(en, es)]]
+        for ruta, en, cs in self.filas:
+            try:
+                with open(ruta, "rb") as f:
+                    datos = f.read()
+            except OSError as e:
+                self.no_esta.append((ruta, en, str(e)))
+                continue
+            if ruta not in pendientes:
+                pendientes[ruta] = [datos, datos, 0, []]
+            buf = pendientes[ruta][1]
+            eb, sb = en.encode("utf-8"), cs.encode("utf-8")
+            huecos = self._huecos(buf, eb)
+            if not huecos:
+                if self._huecos(buf, sb):
+                    self.ya.append((ruta, en))
+                else:
+                    self.no_esta.append((ruta, en, None))
+                continue
+            if len(sb) > len(eb):
+                self.no_cabe.append((ruta, en, cs, len(eb), len(sb)))
+                continue
+            for o in huecos:
+                buf = (buf[:o] + sb + b"\x00" * (len(eb) - len(sb))
+                       + buf[o + len(eb):])
+            pendientes[ruta][1] = buf
+            pendientes[ruta][2] += len(huecos)
+            pendientes[ruta][3].append((en, cs))
+        for ruta, (datos, buf, n, pares) in pendientes.items():
+            if buf != datos:
+                self.planes.append((ruta, datos, buf, n, pares))
+        return self.planes
 
 
 class Traductor:
@@ -612,7 +735,25 @@ def main():
         if not os.path.exists(bak):
             print("ERROR: no existe el backup:", bak, file=sys.stderr)
             return 2
-        subprocess.run(["tar", "xzf", bak, "-C", dest], check=True)
+        with tarfile.open(bak) as tar:
+            miembros = tar.getmembers()
+            texto = [m for m in miembros if not m.name.startswith(BIN_PREFIX)]
+            bines_bak = [m for m in miembros if m.name.startswith(BIN_PREFIX)]
+            try:
+                tar.extractall(dest, members=texto, filter="data")
+            except TypeError:
+                tar.extractall(dest, members=texto)
+            for m in bines_bak:
+                ruta = "/" + m.name[len(BIN_PREFIX):]
+                fich = tar.extractfile(m)
+                if fich is None:
+                    continue
+                ok, err = escribir_binario(ruta, fich.read())
+                if ok:
+                    print("Binario restaurado:", ruta)
+                else:
+                    print("AVISO: no pude restaurar %s: %s" % (ruta, err),
+                          file=sys.stderr)
         print("Restaurado desde", bak)
         print("Presiona Super+Ctrl+R para recargar la barra.")
         return 0
@@ -665,6 +806,10 @@ def main():
         if new != text:
             changes[rel] = new
 
+    bines = Binarios(read_tsv(os.path.join(pkg, "tools/binarios.tsv"), 3),
+                     os.environ.get("BUTTERBIAN_ES_RAIZ") or "/")
+    planes_bin = bines.revisar()
+
     tr_short, ya, edit = stats.get("shortcuts", (0, 0, 0))
     print("Textos traducidos: %d en %d archivo(s)" % (stats["qml"], stats["files"]))
     if tr.fixes_aplicados:
@@ -673,6 +818,22 @@ def main():
     if stats.get("shortcuts"):
         print("Atajos: %d por traducir, %d ya en español, %d con texto propio "
               "(se conservan)" % (tr_short, ya, edit))
+
+    if planes_bin:
+        print("Binarios fuera del árbol: %d cadena(s) por cambiar en %d archivo(s)"
+              % (sum(p[3] for p in planes_bin),
+                 len({p[0] for p in planes_bin})))
+    if bines.ya:
+        print("Binarios ya en español: %d cadena(s)" % len(bines.ya))
+    for ruta, en, cs, le, ls_ in bines.no_cabe:
+        print("AVISO: no cabe en %s: %r -> %r (%d bytes en español donde hay "
+              "%d); acortá el texto" % (ruta, en, cs, ls_, le), file=sys.stderr)
+    for ruta, en, motivo in bines.no_esta:
+        if motivo is None:
+            print("AVISO: %s ya no contiene %r (¿versión nueva?)" % (ruta, en),
+                  file=sys.stderr)
+        else:
+            print("AVISO: no pude leer %s: %s" % (ruta, motivo), file=sys.stderr)
 
     if tr.pendientes:
         print("Cadenas sin cobertura en el diccionario: %d" % len(tr.pendientes))
@@ -706,9 +867,16 @@ def main():
             print("\n--- %s" % rel)
             print("\n".join(difflib.unified_diff(
                 viejo, nuevo, "antes", "después", lineterm="", n=1)))
+        for ruta, datos, nuevo, n, pares in planes_bin:
+            if not a.diff:
+                continue
+            print("\n--- %s" % ruta)
+            for en, cs in pares:
+                print('- "%s"' % en)
+                print('+ "%s"' % cs)
         print("\n%s: no se escribió nada." % ("--diff" if a.diff else "--check"))
         return 0
-    if not changes:
+    if not changes and not planes_bin:
         print("Nada que traducir: ya está todo en español.")
         return 0
 
@@ -718,18 +886,35 @@ def main():
     with tarfile.open(bak, "w:gz") as tar:
         for rel in sorted(changes):
             tar.add(os.path.join(dest, rel), arcname=rel)
+        for ruta, datos, nuevo, n, pares in planes_bin:
+            info = tarfile.TarInfo(BIN_PREFIX + ruta.lstrip("/"))
+            info.size = len(datos)
+            try:
+                info.mode = stat.S_IMODE(os.stat(ruta).st_mode)
+            except OSError:
+                info.mode = 0o755
+            info.mtime = int(time.time())
+            tar.addfile(info, io.BytesIO(datos))
     os.makedirs(os.path.dirname(state_path()), exist_ok=True)
     with open(state_path(), "w", encoding="utf-8") as f:
         f.write(bak + "\n")
     with open(log_path(), "a", encoding="utf-8") as f:
-        f.write("%s  %d textos en %d archivos  backup=%s\n"
-                % (stamp, stats["qml"], stats["files"], bak))
+        f.write("%s  %d textos en %d archivos  %d binarios  backup=%s\n"
+                % (stamp, stats["qml"], stats["files"], len(planes_bin), bak))
 
     for rel, content in changes.items():
         write_atomic(os.path.join(dest, rel), content)
     print("Backup:", bak)
-    print("Archivos modificados en sitio:", ", ".join(sorted(changes)))
-    print("No se reemplazó ningún archivo: sólo cambiaron las cadenas de texto.")
+    if changes:
+        print("Archivos modificados en sitio:", ", ".join(sorted(changes)))
+        print("No se reemplazó ningún archivo: sólo cambiaron las cadenas de texto.")
+    for ruta, datos, nuevo, n, pares in planes_bin:
+        ok, err = escribir_binario(ruta, nuevo)
+        if ok:
+            print("Binario en español: %s (%d cadena(s); el original está en el "
+                  "backup)" % (ruta, n))
+        else:
+            print("AVISO: no pude escribir %s: %s" % (ruta, err), file=sys.stderr)
     print("Presiona Super+Ctrl+R para recargar la barra.")
     return 0
 
@@ -1375,6 +1560,40 @@ quickshell-network/shell.qml	title: "Network"	title: "Red"
 scripts/rules-gen	\"butterdwm settings\"	\"ajustes de butterdwm\"
 dwm/rules.conf	title=Network        float=yes  center=yes	title=Red            float=yes  center=yes
 __BUTTERBIAN_FIXES__
+    cat > "$TMP/tools/binarios.tsv" <<'__BUTTERBIAN_BIN__'
+# Cadenas que viven DENTRO de un binario ya instalado (fuera de ~/.config).
+# Formato: ruta<TAB>texto en ingles<TAB>texto en espanol
+# La ruta puede ser absoluta o relativa a la raiz de la instalacion (se puede
+# cambiar la raiz con BUTTERBIAN_ES_RAIZ; lo usan las pruebas).
+#
+# Se busca la cadena terminada y sola (un NUL antes y otro despues) y se escribe
+# el espanol en el mismo hueco, rellenando con NUL: el archivo nunca cambia de
+# tamano y nada se mueve. Por eso el espanol tiene que entrar en el mismo
+# espacio: si no cabe, no se aplica y se avisa. Si la version nueva del programa
+# ya no trae esa cadena, no se toca nada y tambien se avisa. El original queda
+# guardado dentro del backup del dia, asi que --restore lo devuelve.
+#
+# flameshot: el titulo de la notificacion se arma en el codigo ("Flameshot " +
+# info/warning/error) y estos mensajes van como literal sin tr() o con un tr()
+# que el .qm en espanol todavia no traduce. El resto de la interfaz sale del
+# .qm /usr/share/flameshot/translations/Internationalization_es.qm, que ya
+# traduce "Capture saved as " y "Path copied to clipboard as ".
+usr/bin/flameshot	Screenshot aborted.	Captura cancelada.
+usr/bin/flameshot	Screenshot cancelled	Captura cancelada.
+usr/bin/flameshot	Unable to capture screen	No se pudo capturar
+usr/bin/flameshot	Crop rect is empty, returning full screenshot	Área vacía; se captura toda la pantalla
+usr/bin/flameshot	No DBus System Notification service found	No hay servicio de notificaciones en DBus
+usr/bin/flameshot	Screenshot already in progress, please wait for the current screenshot to complete	Ya hay una captura en curso; esperá a que termine
+usr/bin/flameshot	warning	aviso
+# "Unable to get current screen" queda afuera a proposito: el enlazador comparte
+# esos bytes con un mensaje mas largo de Qt ("... , starting to use primary
+# screen ...") y no se puede acortar sin romper el otro texto.
+#
+# El titulo de la notificacion no esta en la tabla a proposito: el codigo lo arma
+# como "Flameshot " + info/warning/error, o sea "Flameshot Info", "Flameshot
+# Aviso" (por la fila de warning) y "Flameshot Error". El prefijo es el nombre
+# del programa, y "Info" y "Error" se usan tal cual en espanol.
+__BUTTERBIAN_BIN__
     cat > "$TMP/shortcuts.tsv" <<'__BUTTERBIAN_SHORTCUTS__'
 # original description (English)	description in Spanish   · butterdwm e3f995870d37
 !Terminal	!Terminal
