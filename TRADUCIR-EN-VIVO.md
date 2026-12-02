@@ -4,6 +4,10 @@ Traduce los textos de la instalación ya existente **sin copiar archivos de otra
 versión**. No usa `manifest.txt` ni `payload/`: trabaja sobre
 `~/.config/suckless` y sustituye únicamente cadenas de texto conocidas.
 
+Es **un solo archivo**: `traducir-en-vivo.sh`. Adentro van el motor y las
+tablas, así que no descarga nada, no necesita ningún archivo al lado y correrlo
+dos veces seguidas no cambia nada la segunda (idempotente).
+
 ## Uso
 
     ./traducir-en-vivo.sh --check        # ver qué cambiaría, sin escribir nada
@@ -12,6 +16,7 @@ versión**. No usa `manifest.txt` ni `payload/`: trabaja sobre
     ./traducir-en-vivo.sh --report       # cadenas sin traducir y omitidas
     ./traducir-en-vivo.sh --verbose      # lo mismo, con más detalle
     ./traducir-en-vivo.sh --restore      # volver al estado anterior
+    ./traducir-en-vivo.sh --help
     ./traducir-en-vivo.sh --add ARCHIVO "texto en inglés" "texto en español"
 
 Ejemplo para un texto nuevo que trajo una actualización:
@@ -19,13 +24,28 @@ Ejemplo para un texto nuevo que trajo una actualización:
     ./traducir-en-vivo.sh --add quickshell/Clock.qml "Brand new label" "Etiqueta nueva"
     ./traducir-en-vivo.sh
 
-`--add` guarda el contexto real de la línea, así que la regla nueva no se
-aplica a otra cadena parecida. Si el texto a traducir parece un comando, una
-ruta o un flag, se niega a agregarlo.
+`--add` guarda el contexto real de la línea, así que la regla nueva no se aplica
+a otra cadena parecida, **y escribe la regla dentro de este mismo archivo**: por
+eso hace falta tener el script guardado en disco (no sirve ejecutarlo desde un
+pipe) y por eso el proyecto sigue siendo un solo archivo. Si el texto a traducir
+parece un comando, una ruta o un flag, se niega a agregarlo.
+
+`--dest DIR` cambia la instalación objetivo y `--pkg DIR` usa las tablas de un
+directorio en lugar de las embebidas (lo usan las pruebas).
+
+## Cómo está armado
+
+- El bloque `# --- el motor, embebido ---` tiene el motor en Python; se extrae a
+  un directorio temporal y se ejecuta con el `python3` del sistema.
+- Debajo, los heredocs `__BUTTERBIAN_*__` son las tablas: diccionario, reglas
+  extra, revertir, ignorar, ajustes de línea y el diccionario de atajos.
+- El script se limpia solo: el temporal se borra al salir (`trap`).
+- Para cambiar una tabla a mano se edita el script; `--add` lo hace por vos
+  insertando la fila al final del diccionario.
 
 ## Cómo decide qué tocar
 
-- `tools/dictionary.tsv` guarda pares por archivo, cadena y contexto.
+- El diccionario guarda pares por archivo, cadena y contexto.
   - Una frase de dos o más palabras se aplica aunque la línea se haya
     reformateado (así una actualización no deja media interfaz en inglés).
   - Una palabra suelta sólo se aplica si el contexto sigue siendo el mismo.
@@ -39,17 +59,25 @@ ruta o un flag, se niega a agregarlo.
   `--report`. Esto evita casos reales como `find -H` → `find` (rompía la
   grilla de fondos) o `buttertools` → `timeshift` (rompía el menú de
   herramientas).
-- `tools/rules_extra.tsv` cubre patrones que no son una cadena exacta.
-- `tools/revert.tsv` y `tools/ignore.tsv` protegen los datos que no se
-  traducen: nombres de teclas, campos de nmcli, sensores, estados de
-  Tailscale, nombres propios, etc.
-- `tools/fixes.tsv` aplica los ajustes imprescindibles que no son texto: la
-  fecha y la hora usan `Qt.locale().toString()` en vez de
-  `Qt.formatDateTime()`, porque este último devuelve los nombres en inglés
-  aunque el locale sea `es_MX`. También cambia la línea completa de la
-  notificación del fondo, que lleva comillas anidadas de bash. Si una versión
-  nueva cambia esa línea, el ajuste no se aplica y se avisa; nunca se
-  reemplaza el archivo.
+- Las reglas extra cubren patrones que no son una cadena exacta.
+- Las listas de revertir/ignorar protegen los datos que no se traducen: nombres
+  de teclas, campos de nmcli, sensores, estados de Tailscale, nombres propios,
+  etc.
+- Los ajustes de línea aplican lo imprescindible que no es texto:
+  - la fecha y la hora usan `Qt.locale().toString()` en vez de
+    `Qt.formatDateTime()`, porque este último devuelve los nombres en inglés
+    aunque el locale sea `es_MX`;
+  - la notificación del fondo, que lleva comillas anidadas de bash;
+  - **los títulos de las dos ventanas de Quickshell, junto con la regla que dwm
+    usa para reconocerlas**. Las ventanas de Quickshell no traen `WM_CLASS`:
+    dwm las flota y las centra matcheando el título (`strstr`) contra
+    `dwm/rules.conf` y `scripts/rules-gen`. Si la traducción cambiara un solo
+    lado, la ventana de ajustes o la app de red dejarían de ser un popup
+    centrado y dwm las pondría en mosaico. Por eso esos dos archivos de reglas
+    están en la lista de «sólo ajustes de línea» (nunca traducción libre) y los
+    títulos se fijan en `fixes`.
+  - Si una versión nueva cambia la línea que un ajuste busca, el ajuste **no se
+    aplica y se avisa**; nunca se reemplaza el archivo.
 
 No se traducen los nombres propios ni los términos técnicos: `Wi-Fi`,
 `Bluetooth`, `Tailscale`, `Pomodoro`, `Scratchpad`, `Buttertools`, `NVMe`,
@@ -63,6 +91,8 @@ No se traducen los nombres propios ni los términos técnicos: `Wi-Fi`,
    agregalas con `--add`. Después volvé a correr el traductor.
 4. Si `--report` muestra «No aplicadas», mirá el motivo: puede ser un dato
    (correcto) o una línea que cambió (agregá la entrada nueva).
+5. Si el reporte avisa de un ajuste pendiente (`fixes`), revisá esa línea: el
+   ajuste no se aplicó porque la línea cambió de forma.
 
 El traductor no inventa traducciones: lo que no conoce lo deja como viene y lo
 reporta, para que no se rompa nada.
@@ -83,5 +113,7 @@ contraseña).
 
 Cubren: traducción de textos, protección de código, comparaciones y argumentos,
 idempotencia, `--check` sin escritura, backup/restore, atajos con edición
-propia, `--add` con contexto y el ajuste de fecha. No tocan la instalación
-real: usan un árbol temporal.
+propia, `--add` con contexto, `--add` reescribiendo el propio script, el modo
+autocontenido (sin `--pkg`), que los títulos de ventana queden iguales a las
+reglas de dwm y el ajuste de fecha. No tocan la instalación real: usan un árbol
+temporal.

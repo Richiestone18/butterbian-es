@@ -5,6 +5,7 @@ Se ejecutan con:  python3 -m unittest discover -s tests -v
 No tocan ~/.config/suckless: cada prueba arma su propio paquete y destino.
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -12,7 +13,9 @@ import tempfile
 import unittest
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TOOL = os.path.join(RAIZ, "tools", "traducir_en_vivo.py")
+# El traductor es un solo archivo: el motor y las tablas van embebidos adentro
+# del script, y los tests le pasan las suyas con --pkg.
+SCRIPT = os.path.join(RAIZ, "traducir-en-vivo.sh")
 
 
 class Base(unittest.TestCase):
@@ -22,6 +25,7 @@ class Base(unittest.TestCase):
         self.dest = os.path.join(self.tmp, "suckless")
         os.makedirs(os.path.join(self.pkg, "tools"))
         os.makedirs(os.path.join(self.dest, "quickshell"))
+        os.makedirs(os.path.join(self.dest, "quickshell-network"))
         os.makedirs(os.path.join(self.dest, "dwm"))
         os.makedirs(os.path.join(self.dest, "rofi"))
         os.makedirs(os.path.join(self.dest, "scripts"))
@@ -55,11 +59,20 @@ class Base(unittest.TestCase):
                       "# diccionario de prueba\n" + "\n".join(self.dic) + "\n")
 
     def correr(self, *args):
+        """Corre el script con las tablas de prueba (--pkg)."""
         return subprocess.run(
-            [sys.executable, TOOL, "--dest", self.dest, "--pkg", self.pkg, *args],
+            ["sh", SCRIPT, "--dest", self.dest, "--pkg", self.pkg, *args],
             capture_output=True, text=True,
             env={**os.environ, "HOME": self.tmp,
                  "XDG_STATE_HOME": os.path.join(self.tmp, "state")})
+
+    def correr_solo(self, *args, script=None):
+        """Corre el script tal como se entrega: sin --pkg, con lo de adentro."""
+        env = {**os.environ, "HOME": self.tmp,
+               "XDG_STATE_HOME": os.path.join(self.tmp, "state")}
+        return subprocess.run(
+            ["sh", script or SCRIPT, "--dest", self.dest, *args],
+            capture_output=True, text=True, env=env)
 
 
 class PruebasTraduccion(Base):
@@ -286,6 +299,87 @@ class PruebasAdd(Base):
         r = self.correr("--add", "quickshell/Prueba.qml", "--force", "--forzar")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("código", r.stderr)
+
+
+class PruebasUnSoloArchivo(Base):
+    """El script se entrega solo: sin --pkg usa el motor y las tablas de adentro.
+
+    Los títulos de estas dos ventanas son la clave con la que dwm las flota y
+    las centra (no hay WM_CLASS): si la traducción deja el título de un lado
+    distinto del de la regla, la ventana se va al mosaico.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.escribir_dest(
+            "quickshell/SettingsPopup.qml",
+            'FloatingWindow {\n    title: "butterdwm settings"\n}\n')
+        self.escribir_dest(
+            "quickshell-network/shell.qml",
+            'FloatingWindow {\n    title: "Network"\n}\n')
+        self.escribir_dest(
+            "dwm/rules.conf",
+            '#   class=discord    tag=8\n'
+            '#   title=Network    float=yes  center=yes\n'
+            'title=Network        float=yes  center=yes  desc="the bar\'s app"\n')
+        self.escribir_dest(
+            "scripts/rules-gen",
+            '    print "\\t{ NULL,  NULL,  \\"butterdwm settings\\", 0, 1, 1, -1, 0 },"\n')
+
+    def titulo(self, rel):
+        m = re.search(r'title:\s*"(.*?)"', self.leer_dest(rel))
+        self.assertIsNotNone(m, "no encontré el título en " + rel)
+        return m.group(1)
+
+    def test_traduce_los_titulos_y_las_reglas_juntos(self):
+        r = self.correr_solo()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        # los dos lados quedan iguales: el título que muestra la ventana y la
+        # regla que dwm matchea (subcadena) tienen que coincidir
+        ajustes = self.titulo("quickshell/SettingsPopup.qml")
+        red = self.titulo("quickshell-network/shell.qml")
+        self.assertEqual(ajustes, "ajustes de butterdwm")
+        self.assertEqual(red, "Red")
+        self.assertIn(ajustes, self.leer_dest("scripts/rules-gen"))
+        self.assertIn("title=" + red, self.leer_dest("dwm/rules.conf"))
+        # el comentario de ejemplo del archivo no se toca
+        self.assertIn("#   title=Network", self.leer_dest("dwm/rules.conf"))
+
+    def test_sin_pkg_es_idempotente(self):
+        self.correr_solo()
+        copia = {rel: self.leer_dest(rel) for rel in (
+            "quickshell/SettingsPopup.qml", "quickshell-network/shell.qml",
+            "dwm/rules.conf", "scripts/rules-gen")}
+        r = self.correr_solo()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn("Nada que traducir", r.stdout)
+        for rel, texto in copia.items():
+            self.assertEqual(self.leer_dest(rel), texto, rel)
+
+    def test_add_reescribe_el_propio_script(self):
+        mio = os.path.join(self.tmp, "traducir-en-vivo.sh")
+        shutil.copy2(SCRIPT, mio)
+        self.escribir_dest("quickshell/Prueba.qml",
+                           'Item { label: "Brand new label" }\n')
+        r = self.correr_solo("--add", "quickshell/Prueba.qml",
+                             "Brand new label", "Etiqueta nueva", script=mio)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        with open(mio, encoding="utf-8") as f:
+            dentro = f.read()
+        self.assertIn('quickshell/Prueba.qml\t"Brand new label"\t"Etiqueta nueva"',
+                      dentro)
+        self.assertEqual(subprocess.run(["sh", "-n", mio]).returncode, 0)
+        r = self.correr_solo(script=mio)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn('label: "Etiqueta nueva"',
+                      self.leer_dest("quickshell/Prueba.qml"))
+        # repetir no duplica la regla
+        self.correr_solo("--add", "quickshell/Prueba.qml",
+                         "Brand new label", "Etiqueta nueva", script=mio)
+        with open(mio, encoding="utf-8") as f:
+            despues = f.read()
+        self.assertEqual(dentro.count("Brand new label"),
+                         despues.count("Brand new label"))
 
 
 if __name__ == "__main__":

@@ -1,17 +1,15 @@
 #!/bin/sh
-# install-live.sh — one-line installer for the live translator (any butterdwm version)
+# install-live.sh — baja el traductor (un solo archivo) y lo ejecuta.
 #
-#   curl -fsSL https://raw.githubusercontent.com/Richiestone18/butterbian-es/main/install-live.sh | bash
 #   curl -fsSL https://raw.githubusercontent.com/Richiestone18/butterbian-es/main/install-live.sh | bash -s -- --check
-#   curl -fsSL https://raw.githubusercontent.com/Richiestone18/butterbian-es/main/install-live.sh | bash -s -- --diff
-#   curl -fsSL https://raw.githubusercontent.com/Richiestone18/butterbian-es/main/install-live.sh | bash -s -- --report
-#   curl -fsSL https://raw.githubusercontent.com/Richiestone18/butterbian-es/main/install-live.sh | bash -s -- --verbose
-#   curl -fsSL https://raw.githubusercontent.com/Richiestone18/butterbian-es/main/install-live.sh | bash -s -- --restore
-#   curl -fsSL https://raw.githubusercontent.com/Richiestone18/butterbian-es/main/install-live.sh | bash -s -- --add quickshell/Clock.qml "New text" "Texto nuevo"
+#   curl -fsSL https://raw.githubusercontent.com/Richiestone18/butterbian-es/main/install-live.sh | bash
 #
-# Downloads the repo into a temporary directory and runs traducir-en-vivo.sh
-# with its dictionary and rules next to it. Nothing is copied over the install.
-# -----------------------------------------------------------------------------
+# El traductor ya trae adentro el motor y las tablas, asi que esto solo lo baja
+# a un temporal y lo corre. Para ensenarle textos nuevos (--add) hay que
+# guardarlo en un archivo, porque --add reescribe el propio script:
+#
+#   curl -fsSL https://raw.githubusercontent.com/Richiestone18/butterbian-es/main/traducir-en-vivo.sh -o ~/traducir-en-vivo.sh
+#   sh ~/traducir-en-vivo.sh --add quickshell/Clock.qml "Brand new label" "Etiqueta nueva"
 set -eu
 
 REPO="${BUTTERBIAN_ES_REPO:-Richiestone18/butterbian-es}"
@@ -19,12 +17,9 @@ BRANCH="${BUTTERBIAN_ES_BRANCH:-main}"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT INT TERM
 
-printf 'Downloading %s (%s)...\n' "$REPO" "$BRANCH"
-curl -fsSL "https://codeload.github.com/${REPO}/tar.gz/refs/heads/${BRANCH}" \
-    | tar xz -C "$TMP" || { echo "ERROR: could not download $REPO" >&2; exit 1; }
+printf 'Downloading %s/%s traducir-en-vivo.sh...\n' "$REPO" "$BRANCH"
+curl -fsSL "https://raw.githubusercontent.com/${REPO}/${BRANCH}/traducir-en-vivo.sh" \
+    -o "$TMP/traducir-en-vivo.sh" \
+    || { echo "ERROR: no se pudo bajar el traductor" >&2; exit 1; }
 
-DIR=$(find "$TMP" -maxdepth 1 -mindepth 1 -type d | head -1)
-[ -n "$DIR" ] && [ -f "$DIR/traducir-en-vivo.sh" ] \
-    || { echo "ERROR: the downloaded package has no traducir-en-vivo.sh" >&2; exit 1; }
-
-exec bash "$DIR/traducir-en-vivo.sh" "$@"
+exec sh "$TMP/traducir-en-vivo.sh" "$@"
