@@ -69,6 +69,13 @@ directorio en lugar de las embebidas (lo usan las pruebas).
     `Qt.formatDateTime()`, porque este último devuelve los nombres en inglés
     aunque el locale sea `es_MX`;
   - la notificación del fondo, que lleva comillas anidadas de bash;
+  - **el panel de ajustes abre cada pestaña al tamaño que necesita**, no al 80%
+    de la pantalla. Es un ajuste de código sobre `quickshell/SettingsPopup.qml`
+    (`tabSizes` + `tabSize()` entre marcadores `>>> butterbian-es` /
+    `<<< butterbian-es`): la ventana toma el tamaño del panel de la pestaña
+    abierta y se reajusta al cambiar de pestaña. Si cambian los números, el
+    bloque se reescribe; si el archivo no tiene la forma esperada, no se toca y
+    queda anotado en `--report`;
   - **los títulos de las dos ventanas de Quickshell, junto con la regla que dwm
     usa para reconocerlas**. Las ventanas de Quickshell no traen `WM_CLASS`:
     dwm las flota y las centra matcheando el título (`strstr`) contra
@@ -79,6 +86,17 @@ directorio en lugar de las embebidas (lo usan las pruebas).
     títulos se fijan en `fixes`.
   - Si una versión nueva cambia la línea que un ajuste busca, el ajuste **no se
     aplica y se avisa**; nunca se reemplaza el archivo.
+
+### Después de traducir: dwm compilado
+
+El dwm instalado lleva el título del panel de ajustes **dentro del binario**
+(lo escribe `scripts/rules-gen` en `rules.h`). Al traducir ese título, el dwm
+que está corriendo sigue esperando el viejo y la ventana saldría en mosaico.
+Por eso, al terminar de aplicar, el script comprueba si `rules.h` tiene el
+título que quedó en el archivo y, cuando no coincide, corre
+`scripts/keybinds-apply` (regenera reglas y atajos, recompila dwm, lo reinstala
+y lo reinicia con SIGHUP, que conserva ventanas y etiquetas). Si la compilación
+falla, avisa y el dwm anterior sigue funcionando.
 
 No se traducen los nombres propios ni los términos técnicos: `Wi-Fi`,
 `Bluetooth`, `Tailscale`, `Pomodoro`, `Scratchpad`, `Buttertools`, `NVMe`,

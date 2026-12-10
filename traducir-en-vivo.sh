@@ -43,6 +43,14 @@ binarios instalados (tabla binarios.tsv): escribe el espanol en el mismo hueco
 de bytes, sin cambiar el tamano del archivo. Si hay que escribir fuera de tu
 carpeta de usuario lo hace con sudo -n (sin preguntar) y deja el original
 dentro del backup, asi que --restore tambien lo devuelve.
+
+Tambien deja el panel de ajustes (Super+? / la tecla de ajustes) abriendo cada
+pestana al tamano que necesita, en vez de ocupar casi toda la pantalla: es un
+ajuste de codigo sobre quickshell/SettingsPopup.qml, entre marcadores, que se
+reescribe si cambian los numeros y no se aplica si el archivo no tiene la forma
+esperada. Como dwm reconoce esa ventana por el titulo, al terminar regenera las
+reglas y recompila dwm solo (scripts/keybinds-apply) si el titulo cambio; si no
+puede, lo avisa y no toca nada.
 __AYUDA__
 )
 case "${1:-}" in
@@ -448,6 +456,108 @@ class Traductor:
                 self.fixes_pendientes.append((rel, buscar))
         return texto
 
+    # --- el panel de ajustes: cada pestaña al tamaño que necesita -----------
+    VENTANAS_REL = "quickshell/SettingsPopup.qml"
+    VENTANAS_INI = "    // >>> butterbian-es: ventanas al tamaño que necesitan"
+    VENTANAS_FIN = "    // <<< butterbian-es: ventanas al tamaño que necesitan\n"
+    VENTANAS_BLOQUE = '''    // >>> butterbian-es: ventanas al tamaño que necesitan
+    // Cada pestaña abre con el tamaño que su contenido pide, no con el 80% de
+    // la pantalla. Los números van en unidades de 1080p y se escalan con s.
+    readonly property var tabSizes: ({
+        appearance: Qt.size(620, 480),
+        keybinds:   Qt.size(1000, 680),
+        rules:      Qt.size(1000, 680),
+        layout:     Qt.size(620, 680),
+        bar:        Qt.size(620, 560),
+        wallpaper:  Qt.size(900, 640),
+        displays:   Qt.size(940, 640)
+    })
+    property string sizedFor: ""
+    function tabSize(key, sw, sh) {
+        const body = tabSizes[key] ?? Qt.size(620, 560)
+        return Qt.size(
+            Math.round(Math.min(root.stripWidth + 24 + body.width + 28, sw / s - 64) * s),
+            Math.round(Math.min(body.height + 28, sh / s - 80) * s))
+    }
+    // <<< butterbian-es: ventanas al tamaño que necesitan
+'''
+    VENTANAS_ONTAB = '''    onTabChanged: {
+        takeFocus()
+        if (visible) {
+            sync(true)
+            root.sizedFor = ""
+            root.wanted = Qt.size(0, 0)
+            root.visible = false
+            Qt.callLater(root.show)
+        }
+    }'''
+
+    def ajustar_ventanas(self, texto: str, rel: str) -> str:
+        """Que el panel de ajustes no abra a pantalla casi completa.
+
+        El tamaño sale del panel de la pestaña abierta (tabSizes), y al cambiar
+        de pestaña la ventana se reabre para tomar el nuevo. Son ajustes de
+        código: van entre marcadores, se reescriben si cambian los números, y
+        sólo se aplican si el archivo tiene la forma esperada; si no, no se
+        toca nada y queda anotado en --report.
+        """
+        if rel != self.VENTANAS_REL:
+            return texto
+        original = texto
+
+        if self.VENTANAS_INI in texto:
+            ini = texto.index(self.VENTANAS_INI)
+            fin = texto.index(self.VENTANAS_FIN) + len(self.VENTANAS_FIN)
+            texto = texto[:ini] + self.VENTANAS_BLOQUE + texto[fin:]
+        else:
+            ancla = "    property size applied: Qt.size(0, 0)\n"
+            if texto.count(ancla) != 1:
+                self.fixes_pendientes.append(
+                    (rel, "ventanas al tamaño que necesitan: no encontré el ancla"))
+                return texto
+            texto = texto.replace(ancla, ancla + self.VENTANAS_BLOQUE, 1)
+
+        # tamaño inicial: de la pestaña, no del 80% de la pantalla
+        viejo = ("        if (wanted.width === 0)\n"
+                 "            wanted = Qt.size(Math.round(Math.min(1560, sw / s - 64) * s),"
+                 " Math.round(sh * 0.8))")
+        nuevo = ("        if (wanted.width === 0 || root.sizedFor !== root.current)\n"
+                 "            wanted = root.tabSize(root.current, sw, sh)")
+        if viejo in texto:
+            texto = texto.replace(viejo, nuevo, 1)
+        elif nuevo not in texto:
+            self.fixes_pendientes.append(
+                (rel, "ventanas: no encontré el tamaño inicial (¿versión nueva?)"))
+
+        # al cambiar de pestaña, reabrir para que tome su tamaño
+        for viejo_tab in (
+            "    onTabChanged: {\n        takeFocus()\n"
+            "        if (visible)\n            sync(true)\n    }",
+            "    onTabChanged: {\n        takeFocus()\n"
+            "        if (visible) {\n            sync(true)\n            root.fitTab()\n        }\n    }",
+        ):
+            if viejo_tab in texto:
+                texto = texto.replace(viejo_tab, self.VENTANAS_ONTAB, 1)
+                break
+        else:
+            if self.VENTANAS_ONTAB not in texto:
+                self.fixes_pendientes.append(
+                    (rel, "ventanas: no encontré onTabChanged (¿versión nueva?)"))
+
+        texto = texto.replace("minimumSize: Qt.size(760 * s, 480 * s)",
+                              "minimumSize: Qt.size(560 * s, 380 * s)", 1)
+
+        # recordar para qué pestaña se calculó (así el cambio se nota y un
+        # redimensionado a mano se respeta al reabrir la misma pestaña)
+        aplicado = ("        applied = Qt.size(Math.min(wanted.width, sw - 64 * s),"
+                    " Math.min(wanted.height, Math.round(sh * 0.9)))")
+        if aplicado in texto and "        root.sizedFor = root.current\n" not in texto:
+            texto = texto.replace(aplicado, "        root.sizedFor = root.current\n" + aplicado, 1)
+
+        if texto != original:
+            self.fixes_aplicados += 1
+        return texto
+
     def traduccion(self, rel, lit, linea, inicio):
         """Elige la traducción de un literal, o None."""
         pares = self.dic.get((rel, lit))
@@ -776,6 +886,7 @@ def main():
                 text = open(path, encoding="utf-8").read()
                 new, n = tr.qml(text, rel)
                 new = tr.aplicar_fixes(new, rel)
+                new = tr.ajustar_ventanas(new, rel)
                 if n or new != text:
                     changes[rel] = new
                     stats["qml"] += n
@@ -813,7 +924,7 @@ def main():
     tr_short, ya, edit = stats.get("shortcuts", (0, 0, 0))
     print("Textos traducidos: %d en %d archivo(s)" % (stats["qml"], stats["files"]))
     if tr.fixes_aplicados:
-        print("Ajustes de localización aplicados: %d" % tr.fixes_aplicados)
+        print("Ajustes de localización y ventana aplicados: %d" % tr.fixes_aplicados)
         stats["fixes"] = tr.fixes_aplicados
     if stats.get("shortcuts"):
         print("Atajos: %d por traducir, %d ya en español, %d con texto propio "
@@ -1678,4 +1789,52 @@ __BUTTERBIAN_SHORTCUTS__
     fi
 fi
 
-exec python3 "$TMP/tools/traducir_en_vivo.py" --pkg "$PKG" "$@"
+exec_ok=1
+python3 "$TMP/tools/traducir_en_vivo.py" --pkg "$PKG" "$@" || exec_ok=0
+
+# --- dwm: el título de las ventanas de Quickshell es la regla que las flota ---
+# Si el diccionario tradujo el título del panel de ajustes, dwm (ya compilado)
+# lo sigue flotando por el título viejo y la ventana saldría en mosaico. Cuando
+# rules.h no tiene el título que quedó en el archivo, se regeneran las reglas y
+# se recompila dwm; si eso falla, el dwm anterior sigue funcionando.
+DEST_ARG=""
+esperando_dest=0
+for arg in "$@"; do
+    if [ "$esperando_dest" = 1 ]; then DEST_ARG="$arg"; esperando_dest=0; continue; fi
+    if [ "$arg" = "--dest" ]; then esperando_dest=1; fi
+done
+
+ajustar_dwm() {
+    dest="${DEST_ARG:-$HOME/.config/suckless}"
+    titulo=$(sed -n 's/^    title: "\(.*\)"/\1/p' "$dest/quickshell/SettingsPopup.qml" 2>/dev/null | head -n1)
+    [ -n "$titulo" ] || return 0
+    [ -f "$dest/dwm/rules.h" ] || return 0
+    grep -qF "$titulo" "$dest/dwm/rules.h" && return 0
+    echo
+    echo "El panel de ajustes quedó titulado «$titulo», y el dwm instalado todavía lo"
+    echo "flota por el título anterior: sin recompilar, esa ventana saldría en mosaico"
+    echo "en vez de centrada a su tamaño."
+    if [ -x "$dest/scripts/keybinds-apply" ]; then
+        echo "Regenerando reglas y recompilando dwm..."
+        if "$dest/scripts/keybinds-apply" >/dev/null 2>&1; then
+            xprop -root -f _DWM_WAKE 32c -set _DWM_WAKE 1 >/dev/null 2>&1 || true
+            echo "dwm actualizado (Super+Ctrl+R si querés recargar la barra)."
+        else
+            echo "AVISO: no se pudo recompilar dwm; el anterior sigue funcionando." >&2
+            echo "Ejecutá a mano: $dest/scripts/keybinds-apply" >&2
+        fi
+    else
+        echo "Ejecutá a mano: $dest/scripts/keybinds-apply" >&2
+    fi
+}
+
+solo_leer=0
+for arg in "$@"; do
+    case "$arg" in
+        --check|--diff|--report|--verbose|--add|-h|--help) solo_leer=1 ;;
+    esac
+done
+if [ "$solo_leer" = 0 ] && [ "$exec_ok" = 1 ]; then
+    ajustar_dwm
+fi
+[ "$exec_ok" = 1 ] || exit 1
